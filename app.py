@@ -2,11 +2,12 @@ from flask import Flask, request, jsonify, render_template
 import joblib
 import pandas as pd
 from pathlib import Path
+from ml_model import model, features_columns, extract  # import updated ML objects
 
 app = Flask(__name__)
 
-# --- Load model robustly (try both common names) ---
-model_paths = ["phishing_model.pkl", "phishing_model.pkl", "phishing_model.pkl"]
+# --- Load model robustly (try common paths) ---
+model_paths = ["phishing_model.pkl"]
 loaded = False
 for p in model_paths:
     pth = Path(p)
@@ -18,19 +19,8 @@ for p in model_paths:
 
 if not loaded:
     raise FileNotFoundError(
-        "Could not find model file. Make sure phishing_model.pkl or phising_model.pkl exists in project root."
+        "Could not find model file. Make sure phishing_model.pkl exists in project root."
     )
-
-# --- Feature extraction function (same as training) ---
-def extract_features(url: str):
-    return {
-        "url_length": len(url),
-        "count_dots": url.count("."),
-        "has_at": int("@" in url),
-        "has_dash": int("-" in url),
-        "has_double_slash": int(url.count("//") > 1),
-        "https_present": int(url.startswith("https"))
-    }
 
 @app.route("/")
 def index():
@@ -44,12 +34,16 @@ def predict():
     if not url:
         return jsonify({"error": "No URL provided"}), 400
 
-    features_df = pd.DataFrame([extract_features(url)])
+    # --- Use the updated extract_features function from ml_model.py ---
+    features_dict = extract(url)
+    features_df = pd.DataFrame([features_dict])[features_columns]  # enforce correct feature order
+
+    # --- Prediction ---
     prediction = model.predict(features_df)[0]
-    result = "Phishing" if int(prediction) == 1 else "Legit"
+    result = "Phishing" if int(prediction) == 1 else "Safe"
 
     return jsonify({"result": result})
 
 if __name__ == "__main__":
-    # debug=True for development; remove or set False for production
+    # debug=True for development; set False for production
     app.run(host="127.0.0.1", port=5000, debug=True)
